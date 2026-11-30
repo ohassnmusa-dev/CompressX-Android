@@ -1,3 +1,4 @@
+
 name: Build CompressX APK
 
 on:
@@ -36,17 +37,29 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Detect project folder
+        id: project
+        shell: bash
+        run: |
+          FILE=$(find . -type f \( -name settings.gradle.kts -o -name settings.gradle \) -not -path '*/.gradle/*' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: Gradle settings file not found"
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Project directory: $DIR"
+
       - name: Build Debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" assembleDebug
 
       - name: Build Release APK
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" assembleRelease
 
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
           name: CompressX-APK
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
+            **/build/outputs/apk/**/*.apk
           if-no-files-found: error
