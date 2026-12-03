@@ -2,46 +2,45 @@ name: Build CompressX APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build CompressX 1.3.0
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download project ZIP from GitHub Release
+      - name: Download project ZIP from Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-
-          RELEASE_TAG="v1.1.0"
-          ZIP_NAME="CompressX_Rebuilt_v1.1.0.zip"
-
+          RELEASE_TAG="v1.3.0"
+          ZIP_NAME="CompressX_Rebuilt_v1.3.0.zip"
           gh release download "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern "$ZIP_NAME" \
             --dir "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/$ZIP_NAME"
 
-          if [ ! -f "$RUNNER_TEMP/$ZIP_NAME" ]; then
-            echo "ERROR: Release asset was not downloaded."
-            echo "Check that release tag is $RELEASE_TAG and asset name is exactly $ZIP_NAME."
-            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"
+      - name: Extract project and find Gradle root
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/compressx-source"
+          unzip -q "$RUNNER_TEMP/CompressX_Rebuilt_v1.3.0.zip" -d "$RUNNER_TEMP/compressx-source"
+          SETTINGS_FILE=$(find "$RUNNER_TEMP/compressx-source" -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) -print -quit)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Gradle settings file was not found in the Release ZIP."
             exit 1
           fi
-
-          echo "Downloaded release asset: $RUNNER_TEMP/$ZIP_NAME"
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project at: $PROJECT_DIR"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -59,41 +58,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Extract project and locate Gradle root
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p "$RUNNER_TEMP/compressx-source"
-          unzip -q "$RUNNER_TEMP/CompressX_Rebuilt_v1.1.0.zip" \
-            -d "$RUNNER_TEMP/compressx-source"
-
-          SETTINGS_FILE="$(find "$RUNNER_TEMP/compressx-source" -type f \
-            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
-            -print -quit)"
-
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: No Gradle settings file found in the downloaded ZIP."
-            find "$RUNNER_TEMP/compressx-source" -maxdepth 6 -type f | sort
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ] && \
-             [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "ERROR: Android app module not found at $PROJECT_DIR/app"
-            exit 1
-          fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found Android project at: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build Debug APK
         run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
@@ -104,8 +69,9 @@ jobs:
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
-          name: CompressX-APK-v1.1.0
+          name: CompressX-APK-v1.3.0
           path: |
             ${{ runner.temp }}/compressx-source/**/app/build/outputs/apk/debug/app-debug.apk
             ${{ runner.temp }}/compressx-source/**/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
+
