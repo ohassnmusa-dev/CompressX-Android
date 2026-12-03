@@ -36,24 +36,41 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
 
-      - name: Verify Android SDK
+      - name: Find Android project
+        shell: bash
         run: |
-          sdkmanager --version
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
+          SETTINGS_FILE=$(find . -maxdepth 5 -type f \
+            \( -name "settings.gradle.kts" -o -name "settings.gradle" \) \
+            -not -path "*/.git/*" -print -quit)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: Gradle settings file not found!"
+            find . -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: Android app module not found!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project at: $PROJECT_DIR"
 
       - name: Build Debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
       - name: Build Release APK
-        run: gradle --no-daemon assembleRelease
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleRelease
 
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
           name: CompressX-APK
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release-unsigned.apk
+            **/app/build/outputs/apk/debug/app-debug.apk
+            **/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-
