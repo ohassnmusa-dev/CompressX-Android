@@ -13,7 +13,6 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -30,36 +29,22 @@ jobs:
           gradle-version: "8.13"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Detect project folder
-        id: project
-        shell: bash
-        run: |
-          FILE=$(find . -type f \( -name settings.gradle.kts -o -name settings.gradle \) -not -path '*/.gradle/*' | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "ERROR: Gradle settings file not found"
-            exit 1
-          fi
-          DIR=$(dirname "$FILE")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Project directory: $DIR"
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
 
-      - name: Build Debug APK
-        run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" assembleDebug
-
-      - name: Build Release APK
-        run: gradle --no-daemon -p "${{ steps.project.outputs.dir }}" assembleRelease
+      - name: Build release APK
+        run: gradle --no-daemon assembleRelease
 
       - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
           name: CompressX-APK
           path: |
-            **/build/outputs/apk/**/*.apk
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
